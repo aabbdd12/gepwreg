@@ -1,5 +1,14 @@
 # gepwreg: Percentile Weights Regression for Stata
 
+> **We recommend version 1.6.0, on the branch [`v16`](https://github.com/aabbdd12/gepwreg/tree/v16).**
+> It is a small correction of version 1.5.0, which this page describes:
+> `rankvar()` and `rankdep` with sampling weights, and their bootstrap. All the
+> other results are the same.
+>
+> ```stata
+> net install gepwreg, from("https://raw.githubusercontent.com/aabbdd12/gepwreg/v16") replace
+> ```
+
 `gepwreg` estimates how the effect of the covariates on an outcome varies
 along a distribution, with the **percentile weights** of Araar (2016):
 Gaussian kernel weights on the percentile scale, centred at a target
@@ -34,7 +43,7 @@ effect is constant across quantiles.
 
 ## What changed in 1.5.0
 
-The current version, on `main`; also frozen as the branch `v15` with version 5
+The version on `main`; also frozen as the branch `v15` with version 5
 of the paper and its replication.
 
 ### The effect for a given household
@@ -194,12 +203,20 @@ time in the header and in `e(etime)`.
 
 | version | where | what it is |
 |---|---|---|
-| **1.5.0** (October 2026) | `main` | the current version |
+| **1.6.0** (December 2026) | branch `v16` | **recommended**: corrects `rankvar()` and `rankdep` with sampling weights, and their bootstrap |
+| 1.5.0 (October 2026) | `main` | the version of the SSC archive |
 | 1.5.0 | branch `v15` | the same files, frozen with version 5 of the paper and its replication |
 | 1.4 (September 2026) | branch `v14` | frozen with the previous versions of the paper and their replication |
 | 1.3 (June 2026) | tag `v13` | to reproduce earlier results |
 
-### Version 1.5.0 — current
+### Version 1.6.0 — recommended
+
+```stata
+net install gepwreg, from("https://raw.githubusercontent.com/aabbdd12/gepwreg/v16") replace
+net get     gepwreg, from("https://raw.githubusercontent.com/aabbdd12/gepwreg/v16") replace
+```
+
+### Version 1.5.0
 
 ```stata
 net install gepwreg, from("https://raw.githubusercontent.com/aabbdd12/gepwreg/main") replace
@@ -226,12 +243,12 @@ later; no dependencies.
 
 `replace` overwrites whichever version is installed, so those are also the
 lines to switch between them. `which gepwreg` says which one you have: the
-header of 1.5.0 is dated October 2026, that of 1.4 September 2026, that of
+header of 1.6.0 is dated December 2026, that of 1.5.0 October 2026, that of 1.4 September 2026, that of
 1.3 June 2026.
 
 Results obtained with 1.3 on the rank of the outcome should be re-estimated —
-see *What changed in 1.4* above. Results obtained with `rankvar()` are
-unaffected. Version 1.5.0 changes no result of 1.4 except for a binary
+see *What changed in 1.4* above. Results obtained with `rankvar()` on weighted
+data should be re-estimated with 1.6.0. Version 1.5.0 changes no result of 1.4 except for a binary
 regressor that is also a heterogeneity variable.
 
 The `replication/` folder of the `v15` branch holds the programmes that
