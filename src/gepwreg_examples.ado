@@ -1,4 +1,5 @@
-*! gepwreg_examples 1.5.0  05oct2026  A. Araar (Universite Laval / PEP)
+*! gepwreg_examples 1.5.1  31dec2026  A. Araar (Universite Laval / PEP)
+*! 1.5.1: the program is that of 1.5.0.
 *! The examples of help gepwreg, run from their links.
 *!   gepwreg_examples #          run example # in the command window
 *!   gepwreg_examples #, db      open the dialog box of gepwreg filled in for example #

@@ -1,18 +1,9 @@
 # gepwreg: Percentile Weights Regression for Stata
 
-> **We recommend version 1.5.1, on the branch [`v15.1`](https://github.com/aabbdd12/gepwreg/tree/v15.1).**
-> It is a small correction of version 1.5.0, which this page describes:
-> `rankvar()` and `rankdep` with sampling weights, and their bootstrap. All the
-> other results are the same.
->
-> ```stata
-> net install gepwreg, from("https://raw.githubusercontent.com/aabbdd12/gepwreg/v15.1") replace
-> ```
-
 `gepwreg` estimates how the effect of the covariates on an outcome varies
 along a distribution, with the **percentile weights** of Araar (2016):
 Gaussian kernel weights on the percentile scale, centred at a target
-percentile. Version 1.5.0 estimates three objects:
+percentile. Version 1.5.1 estimates three objects:
 
 * the **effect at the τ-quantile of the outcome** — the mean effect of the
   covariates among the households whose outcome is at that quantile (the
@@ -41,9 +32,31 @@ household, which holds the composition of the group fixed, and `graph()`
 draws the profile with a simultaneous confidence band and a test that the
 effect is constant across quantiles.
 
+## What changed in 1.5.1
+
+Two corrections, both in the one-step regressions `rankvar()` and `rankdep`. The
+two-step estimators (`het()`, `initial()`, `ref()`, `graph()` with them) are
+unchanged, and so are all the estimates and analytical standard errors of
+unweighted data.
+
+**Sampling weights.** The regression at a percentile of a covariate weighs each
+unit by its sampling weight times the kernel, the estimator of the paper; its
+variances and `e(N_eff)` follow. Up to 1.5.0 the sampling weights entered the
+ranks and not the regression. On the Burkina Faso extract, the urban effect at
+the first quartile of household size (`rankvar(size)`) is 0.220, where 1.5.0
+gave 0.244. Results of `rankvar()` and `rankdep` on weighted data should be
+re-estimated; in version 5 of the paper this concerns the profile along
+household size and the one-step estimates of the application.
+
+**Bootstrap.** With `rankvar()`, the draws of `boot()` are ranked on its variable;
+they were ranked on the outcome, so `e(V_boot)` and `gepwreg_setable` showed the
+bootstrap of `rankdep`. In both one-step regressions the bandwidth is chosen
+again in every draw, `seed()` is used, PSUs are drawn also when `svyset`
+declares no strata, and the random-number state is given back.
+
 ## What changed in 1.5.0
 
-The version on `main`; also frozen as the branch `v15` with version 5
+Frozen as the branch `v15` with version 5
 of the paper and its replication.
 
 ### The effect for a given household
@@ -204,8 +217,7 @@ time in the header and in `e(etime)`.
 | version | where | what it is |
 |---|---|---|
 | **1.5.1** (December 2026) | branch `v15.1` | **recommended**: corrects `rankvar()` and `rankdep` with sampling weights, and their bootstrap |
-| 1.5.0 (October 2026) | `main` | the version of the SSC archive |
-| 1.5.0 | branch `v15` | the same files, frozen with version 5 of the paper and its replication |
+| 1.5.0 (October 2026) | `main`, and branch `v15` | the version of the SSC archive; `v15` is frozen with version 5 of the paper and its replication |
 | 1.4 (September 2026) | branch `v14` | frozen with the previous versions of the paper and their replication |
 | 1.3 (June 2026) | tag `v13` | to reproduce earlier results |
 

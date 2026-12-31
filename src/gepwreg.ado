@@ -1,4 +1,13 @@
-*! gepwreg.ado  v1.5.0  05oct2026  Araar A.
+*! gepwreg.ado  v1.5.1  31dec2026  Araar A.
+*! 1.5.1.  Corrections of the one-step regression, rankvar() and rankdep:
+*! (1) with sampling weights, the regression, its variances and N_eff use the
+*! sampling weight times the kernel, W_z of the paper (up to 1.5.0: the kernel
+*! alone, the sampling weights entering only the ranks); unweighted results are
+*! unchanged.  (2) boot() with rankvar(): the draws are ranked on the variable
+*! of rankvar() (they were ranked on the outcome, as in rankdep), the bandwidth
+*! is chosen again in every draw, seed() is used (the seed was fixed), and PSUs
+*! are drawn also when svyset declares no strata.  The two-step estimators are
+*! unchanged.
 *! 1.4 (September 2026).  One release since 1.3; the numbers in between were
 *! development states that were never distributed.
 *! Corrected 04oct2026, results unchanged: every Mata function and structure
@@ -1590,7 +1599,7 @@ scalar _gepwreg_h_tmp = 0 ;
 mata: _gepwreg_main("`depvar'", "`indepvars_mata'", "`fw_var'", "`touse'",
                   `percentile', `cband', `band', `boot', `addcons',
                   `do_svy', "`svy_psu'", "`svy_strata'",
-                  "`rank_var'", `do_optbw') ;
+                  "`rank_var'", `do_optbw', `seed') ;
 
 /* ── 5. Retrieve scalars ─────────────────────────────────────────────────── */
 local h     = _gepwreg_h ;
@@ -2269,7 +2278,8 @@ real matrix _gepwreg_se_IF(real matrix  X,
                    real scalar    h,
                    real scalar    tau,
                    real colvector beta,
-                   real colvector z_ord)
+                   real colvector z_ord,
+                   real colvector fw)
 {
     /* z_ord: ordering vector based on ranking variable z.
        If rows(z_ord)=0, fall back to ordering by y (default). */
@@ -2289,7 +2299,9 @@ real matrix _gepwreg_se_IF(real matrix  X,
     ord        = (rows(z_ord) == n) ? z_ord : order(y, 1)
     revCS      = J(n, k, 0)
     revCS[ord,] = _gepwreg_revCumSumT(dS[ord,], pc[ord])
-    psi        = S_dir + revCS :/ n
+    /* (1.5.1) the ranks are weighted: observation i moves the rank of those above
+       it by its own share, fw_i / sum(fw) */
+    psi        = S_dir + (fw :/ mean(fw)) :* (revCS :- colsum(dS :* pc)) :/ n
     /* (1.4) centred scores: the indirect term carries the constant
        -(1/n) sum_i dw_i x_i e_i F(y_i), omitted up to 1.3             */
     psi        = psi :- mean(psi)
@@ -2355,9 +2367,16 @@ real matrix _gepwreg_se_boot(real matrix   X,
                      real scalar    do_svy,
                      string scalar  touse,
                      string scalar  svy_psu,
-                     string scalar  svy_strata)
+                     string scalar  svy_strata,
+                     real colvector zrank,
+                     real scalar    do_optbw,
+                     real scalar    seed)
 {
-    real scalar    n, k, b, h_val, p_val, i_h, i_p, n_h, n_b
+    /* (1.5.1) zrank: the variable of rankvar(), empty for rankdep; do_optbw: the
+       bandwidth is chosen again in every draw */
+    real scalar    n, k, b, h_val, p_val, i_h, i_p, n_h, n_b, band_b
+    real colvector z_b
+    string scalar  rs
     real colvector idx, y_b, fw_b, w_b, drawn
     real colvector psu_vec, strata_vec, strata_ids, psu_in_h
     real colvector mask_h, mask_p, obs_idx, idx_b
@@ -2366,9 +2385,10 @@ real matrix _gepwreg_se_boot(real matrix   X,
     n      = rows(y)
     k      = rows(beta0)
     BB     = J(B, k, .)
-    rseed(12345)
+    rs     = rngstate()              /* (1.5.1) given back at the end */
+    rseed(seed)
 
-    if (do_svy & svy_psu != "" & svy_strata != "") {
+    if (do_svy & svy_psu != "") {
         /* ── Cluster (PSU) bootstrap within strata ──────────────────────
            Mirrors: bootstrap, strata(strata) cluster(psu): gepwreg ...
            For each replication:
@@ -2377,7 +2397,8 @@ real matrix _gepwreg_se_boot(real matrix   X,
              3. Recompute kernel weights on stacked sample
              4. Run WLS on stacked sample                                */
         st_view(psu_vec,    ., svy_psu,    touse)
-        st_view(strata_vec, ., svy_strata, touse)
+        if (svy_strata != "") st_view(strata_vec, ., svy_strata, touse)
+        else                  strata_vec = J(n, 1, 1)
         strata_ids = uniqrows(strata_vec)
 
         /* (1.4) the standard progress dots: a bootstrap of 200 replications
@@ -2422,8 +2443,10 @@ real matrix _gepwreg_se_boot(real matrix   X,
             X_b  = X[idx_b, .]
 
             /* Recompute kernel weights on bootstrap sample */
-            wp_b    = _gepwreg_wp(y_b, fw_b, tau, cband, band_in, J(0,1,.))
-            w_b     = wp_b[., 1]
+            z_b     = (rows(zrank) == n) ? zrank[idx_b] : J(0, 1, .)
+            band_b  = do_optbw ? _gepwreg_hopt((rows(z_b) ? z_b : y_b), fw_b, tau, cband, rows(y_b)) : band_in
+            wp_b    = _gepwreg_wp(y_b, fw_b, tau, cband, band_b, z_b)
+            w_b     = fw_b :* wp_b[., 1]
             BB[b, ] = _gepwreg_wls(X_b, y_b, w_b)'
             if (_gepwreg_gmw_dots_on()) {
                 stata("_dots " + strofreal(b) + " 0")
@@ -2444,8 +2467,10 @@ real matrix _gepwreg_se_boot(real matrix   X,
             idx     = ceil(n :* runiform(n, 1))
             y_b     = y[idx]
             fw_b    = fw[idx]
-            wp_b    = _gepwreg_wp(y_b, fw_b, tau, cband, band_in, J(0,1,.))
-            w_b     = wp_b[., 1]
+            z_b     = (rows(zrank) == n) ? zrank[idx] : J(0, 1, .)
+            band_b  = do_optbw ? _gepwreg_hopt((rows(z_b) ? z_b : y_b), fw_b, tau, cband, rows(y_b)) : band_in
+            wp_b    = _gepwreg_wp(y_b, fw_b, tau, cband, band_b, z_b)
+            w_b     = fw_b :* wp_b[., 1]
             BB[b, ] = _gepwreg_wls(X[idx, ], y_b, w_b)'
             if (_gepwreg_gmw_dots_on()) {
                 stata("_dots " + strofreal(b) + " 0")
@@ -2454,6 +2479,7 @@ real matrix _gepwreg_se_boot(real matrix   X,
             b++
         }
     }
+    rngstate(rs)
     return(variance(BB))
 }
 
@@ -2475,7 +2501,8 @@ real matrix _gepwreg_se_svy(real matrix  X,
                     string scalar  svy_psu,
                     string scalar  svy_strata,
                     real scalar    n,
-                    real colvector z_ord)
+                    real colvector z_ord,
+                    real colvector fw)
 {
     real scalar    k, n_h
     real matrix    psi, A, Ainv, meat, dev, Z_h, S_dir, dS, revCS
@@ -2495,7 +2522,9 @@ real matrix _gepwreg_se_svy(real matrix  X,
     ord   = (rows(z_ord) == n) ? z_ord : order(y, 1)
     revCS = J(n, k, 0)
     revCS[ord,] = _gepwreg_revCumSumT(dS[ord,], pc[ord])
-    psi   = S_dir + revCS :/ n
+    /* (1.5.1) the ranks are weighted: observation i moves the rank of those above
+       it by its own share, fw_i / sum(fw) */
+    psi   = S_dir + (fw :/ mean(fw)) :* (revCS :- colsum(dS :* pc)) :/ n
     psi   = psi :- mean(psi)          /* (1.4) centred scores */
 
     /* ── Load PSU and strata identifiers ─────────────────────────────── */
@@ -2567,7 +2596,8 @@ void _gepwreg_main(string scalar depvar,
                  string scalar svy_psu,
                  string scalar svy_strata,
                  string scalar rank_var,
-                 real scalar   do_optbw)
+                 real scalar   do_optbw,
+                 real scalar   seed)
 {
     real colvector  y, fw, w, pc, beta, zrank, z_ord_v
     real matrix     X, wp, V_IF, V_naive, V_boot, V_svy
@@ -2600,7 +2630,7 @@ void _gepwreg_main(string scalar depvar,
     }
 
     wp    = _gepwreg_wp(y, fw, tau, cband, band_use, zrank)
-    w     = wp[., 1]
+    w     = (fw :/ mean(fw)) :* wp[., 1]   /* (1.5.1) W_z of the paper: sampling weight x kernel */
     pc    = wp[., 2]
     h     = st_numscalar("_gepwreg_h_tmp")
     n_eff = sum(w)^2 / sum(w:^2)
@@ -2610,14 +2640,14 @@ void _gepwreg_main(string scalar depvar,
     z_ord_v = (rows(zrank) == n) ? order(zrank, 1) : order(y, 1)
 
     /* Standard IF variance */
-    V_IF    = _gepwreg_se_IF(X, y, w, pc, h, tau, beta, z_ord_v)
+    V_IF    = _gepwreg_se_IF(X, y, w, pc, h, tau, beta, z_ord_v, fw)
     V_naive = _gepwreg_se_naive(X, y, w, beta)
 
     st_matrix("_gepwreg_Vi", V_IF)          /* (1.4) e(V_IF) always stored */
     /* Survey Taylor variance — overrides V_IF as main SE */
     if (do_svy) {
         V_svy = _gepwreg_se_svy(X, y, w, pc, h, tau, beta,
-                        touse, svy_psu, svy_strata, n, z_ord_v)
+                        touse, svy_psu, svy_strata, n, z_ord_v, fw)
         st_matrix("_gepwreg_Vs", V_svy)
         V_IF = V_svy
     }
@@ -2625,7 +2655,8 @@ void _gepwreg_main(string scalar depvar,
     /* Bootstrap variance */
     if (B > 0) {
         V_boot = _gepwreg_se_boot(X, y, fw, w, tau, cband, band_in, beta, B,
-                          do_svy, touse, svy_psu, svy_strata)
+                          do_svy, touse, svy_psu, svy_strata, zrank,
+                          do_optbw, seed)
         st_matrix("_gepwreg_Vb", V_boot)
     }
 

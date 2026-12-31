@@ -1,5 +1,6 @@
 {smcl}
-{* *! gepwreg.sthlp  v1.5.0  05oct2026  Araar A.}{...}
+{* *! gepwreg.sthlp  v1.5.1  31dec2026  Araar A.}{...}
+{* 1.5.1: rankvar() and rankdep with sampling weights, their bootstrap.}{...}
 {* Corrected 04oct2026: the version of the package under the title and in Author; fweights refused;}{...}
 {* the bootstrap under a design, fpc() and single-PSU strata; e(vce), e(initial), e(ranklabel), e(title).}{...}
 {* Corrected 05oct2026: the examples run from their links (gepwreg_examples); het(qr) example with boot(50).}{...}
@@ -26,7 +27,7 @@ covariate, or at the initial quantile, with analytical standard errors and
 survey-design inference
 
 {pstd}
-Package {cmd:gepwreg}, version 1.5.0 (05/10/2026) | Stata 16 or later{p_end}
+Package {cmd:gepwreg}, version 1.5.1 (31/12/2026) | Stata 16 or later{p_end}
 
 {hline}
 {marker syntax}{...}
@@ -126,7 +127,7 @@ the replication of the comparisons of the paper.
 {cmd:gepwreg} estimates how the effect of the covariates on an outcome varies
 along a distribution, with the percentile weights of Araar (2016): Gaussian
 kernel weights on the percentile scale, centred at a target percentile
-{it:tau}.  Version 1.5.0 estimates three objects:
+{it:tau}.  Version 1.5.1 estimates three objects:
 
 {phang2}
 (a) the {bf:effect at the {it:tau}-quantile of the outcome}: the mean effect
@@ -176,6 +177,14 @@ effect for a given household, which holds the composition fixed, and
 {opt graph()} draws the profile with a simultaneous band and a test that the
 effect is constant across the percentiles; see
 {help gepwreg##history:Version history} and Araar (2026, version 5).
+
+{pstd}
+{bf:What changed in 1.5.1.}  With sampling weights, the regressions of
+{opt rankvar()} and {opt rankdep} weigh each unit by its sampling weight times
+the kernel, as in the paper; up to 1.5.0 the sampling weights entered the ranks
+only.  Their results on weighted data change; unweighted results, and the
+two-step estimators, do not.  The bootstrap of {opt rankvar()} is corrected
+too: see {help gepwreg##history:Version history}.
 
 {hline}
 {marker methods}{...}
@@ -259,10 +268,11 @@ same run.
 E[ b_i | rank(z) = tau ]: the effect of {it:x} for the units at the
 {it:tau}-quantile of an observed {it:z} (age of the head, an asset index,
 the predicted outcome {it:x'b}).  Because the weights do not involve
-{it:y}, the kernel-weighted regression of {it:y} on {it:x} is a
+{it:y}, the regression of {it:y} on {it:x} with the sampling weight times
+the kernel is a
 varying-coefficient regression and estimates this object with the usual
-smoothing bias; the influence-function, Taylor and bootstrap standard
-errors of version 1.3 apply unchanged.
+smoothing bias; its standard errors are those of the influence function,
+Taylor under a design, or the bootstrap.
 
 {pstd}
 {ul:One-step weighted regression on outcome-ranked units (rankdep).}  The
@@ -1105,8 +1115,24 @@ Each version is installed from its own place on GitHub
 {cmd:net get} with the same address brings the example data.{p_end}
 
 {phang}
-1.5.0 (October 2026): {it:place} {cmd:main}, the current version, also
-frozen as the branch {cmd:v15} with version 5 of the paper and its
+1.5.1 (December 2026): {it:place} {cmd:v15.1}.
+
+{pmore}
+{ul:rankvar() and rankdep with sampling weights.}  The regression, its
+variances and {cmd:e(N_eff)} use the sampling weight times the kernel, the
+estimator of the paper.  Up to 1.5.0 the kernel was used alone, and the
+estimates were those of {cmd:regress [aw=}{it:kernel}{cmd:]}: right without
+weights, not for a sample whose weights differ.
+
+{pmore}
+{ul:boot() with rankvar().}  The draws are ranked on the variable of
+{opt rankvar()}; they were ranked on the outcome, so that {cmd:e(V_boot)} and
+{cmd:gepwreg_setable} showed the bootstrap of {opt rankdep}.  The bandwidth is
+chosen again in every draw, {opt seed()} is used, and PSUs are drawn also when
+{cmd:svyset} declares no strata.
+
+{phang}
+1.5.0 (October 2026): {it:place} {cmd:v15}, with version 5 of the paper and its
 replication.
 
 {pmore}
@@ -1225,7 +1251,7 @@ Abdelkrim Araar{break}
 Universite Laval and Partnership for Economic Policy (PEP), Quebec, Canada{break}
 {browse "mailto:aabd@ecn.ulaval.ca":aabd@ecn.ulaval.ca}{break}
 Package: {browse "https://github.com/aabbdd12/gepwreg"}{break}
-Version 1.5.0 (October 2026)
+Version 1.5.1 (December 2026)
 
 {hline}
 {title:Also see}
